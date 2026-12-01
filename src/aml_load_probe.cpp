@@ -19,6 +19,7 @@ static void AMLLoadProbeOnMapped()
 }
 
 MYMOD(net.hesta.amlloadprobe, AML Load Probe, 0.1.0-alpha, hesta-lang)
+NEEDGAME(com.rockstargames.gtasa)
 
 ON_MOD_PRELOAD()
 {
