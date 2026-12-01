@@ -62,18 +62,14 @@ namespace
             ConfigEntry* enabledEntry =
                 cfg->Bind("Enabled", true, "Physics");
             if (enabledEntry)
-            {
                 enabledEntry->SetBool(true);
-                delete enabledEntry;
-            }
+            cfg->ClearLast();
 
             ConfigEntry* revisionEntry =
                 cfg->Bind("SettingsRevision", kSettingsRevision, "Internal");
             if (revisionEntry)
-            {
                 revisionEntry->SetInt(kSettingsRevision);
-                delete revisionEntry;
-            }
+            cfg->ClearLast();
 
             cfg->Save();
 
