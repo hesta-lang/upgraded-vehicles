@@ -61,6 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           PROJECT_DIR="$GITHUB_WORKSPACE"
+          ARTIFACT_DIR="$PROJECT_DIR/artifacts"
+          mkdir -p "$ARTIFACT_DIR"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           test -x "$ANDROID_NDK_HOME/ndk-build"
           test -f "$PROJECT_DIR/Android.mk"
@@ -91,12 +93,15 @@ jobs:
               exit 1
             }
           done
+          cp "$LIB" "$ARTIFACT_DIR/libUpgradedVehicles.so"
+          test -s "$ARTIFACT_DIR/libUpgradedVehicles.so"
 
       - name: Build standalone AML loader probe (ARMv7)
         shell: bash
         run: |
           set -euo pipefail
           PROJECT_DIR="$GITHUB_WORKSPACE"
+          ARTIFACT_DIR="$PROJECT_DIR/artifacts"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           test -f "$PROJECT_DIR/Android.probe.mk"
           test -f "$PROJECT_DIR/src/aml_load_probe.cpp"
@@ -120,12 +125,14 @@ jobs:
             }
           done
           cat probe-exports.txt
+          cp "$PROBE" "$ARTIFACT_DIR/libAMLLoadProbe.so"
+          test -s "$ARTIFACT_DIR/libAMLLoadProbe.so"
 
       - name: Upload ARMv7 plugin
         uses: actions/upload-artifact@v7
         with:
           name: upgraded-vehicles-android32-alpha
-          path: libs/armeabi-v7a/libUpgradedVehicles.so
+          path: artifacts/libUpgradedVehicles.so
           if-no-files-found: error
           retention-days: 14
 
@@ -133,6 +140,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: aml-load-probe-android32-alpha
-          path: libs/armeabi-v7a/libAMLLoadProbe.so
+          path: artifacts/libAMLLoadProbe.so
           if-no-files-found: error
           retention-days: 14
