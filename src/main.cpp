@@ -4,6 +4,7 @@
 
 #include <android/log.h>
 #include <cstdint>
+#include <cstdio>
 
 #include <aml-psdk/game_sa/plugin.h>
 #include "vehicle_physics.h"
@@ -27,8 +28,23 @@ namespace
     }
 }
 
+// This runs as soon as the dynamic linker maps the shared library.
+// Do not use AML globals or logger here: their initialization may not have happened yet.
+__attribute__((constructor))
+static void UpgradedVehiclesOnLibraryMapped()
+{
+    __android_log_write(
+        ANDROID_LOG_INFO,
+        "Upgraded Vehicles",
+        "ELF constructor reached: libUpgradedVehicles.so was mapped by the dynamic linker.");
+}
+
 MYMODCFG(net.hesta.upgradedvehicles, Upgraded Vehicles, 0.1.0-alpha, hesta-lang)
 NEEDGAME(com.rockstargames.gtasa)
+
+BEGIN_DEPLIST()
+    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.4.0)
+END_DEPLIST()
 
 ON_MOD_PRELOAD()
 {
@@ -55,7 +71,7 @@ ON_MOD_LOAD()
     const uintptr_t gameLength = aml->GetLibLength("libGTASA.so");
 
     char message[192];
-    snprintf(
+    std::snprintf(
         message,
         sizeof(message),
         "libGTASA.so: base=%p, mapped_size=%lu",
