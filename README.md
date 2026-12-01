@@ -15,7 +15,7 @@ The hook uses the game's `CAutomobile::ProcessSuspension` implementation through
 - GTA San Andreas Android 2.00, 32-bit
 - ABI: `armeabi-v7a` (ARMv7)
 - Android platform target: API 21
-- Android NDK r27d (`27.2.12479018`)
+- Android NDK r27c (`27.2.12479018`)
 - AML mod headers from `RusJJ/AndroidModLoader`
 - GTA SA Plugin SDK from `AndroidModLoader/aml-psdk`
 
