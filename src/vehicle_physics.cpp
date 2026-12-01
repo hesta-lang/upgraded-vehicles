@@ -1,9 +1,12 @@
 #include "vehicle_physics.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 #include <mod/config.h>
+
 #include <aml-psdk/game_sa/plugin.h>
 #include <aml-psdk/game_sa/entity/Automobile.h>
 #include <aml-psdk/game_sa/engine/Pad.h>
@@ -13,6 +16,9 @@ namespace {
 bool g_enabled = false;
 float g_strength = 0.00001f;
 float g_maxTorque = 0.12f;
+
+using ProcessSuspensionFn = void(*)(CAutomobile*);
+ProcessSuspensionFn g_originalProcessSuspension = nullptr;
 
 bool IsSupportedMuscleCar(const CAutomobile* car) {
     if (!car) return false;
@@ -25,9 +31,12 @@ bool IsSupportedMuscleCar(const CAutomobile* car) {
     }
 }
 
-DECL_HOOK(void, AutomobileProcessSuspension, CAutomobile* self) {
-    AutomobileProcessSuspension(self);
-    if (!g_enabled || !IsSupportedMuscleCar(self)) return;
+void HookedProcessSuspension(CAutomobile* self) {
+    if (g_originalProcessSuspension)
+        g_originalProcessSuspension(self);
+
+    if (!g_enabled || !IsSupportedMuscleCar(self))
+        return;
 
     CPad* pad = CPad::GetPad(0);
     if (!pad) return;
@@ -39,7 +48,8 @@ DECL_HOOK(void, AutomobileProcessSuspension, CAutomobile* self) {
     const float dt = std::clamp(CTimer::ms_fTimeStep, 0.0f, 3.0f);
     const float turnMass = std::max(self->m_fTurnMass, 1.0f);
     const float impulse = std::clamp(turnMass * g_strength * throttle * brake * dt, 0.0f, g_maxTorque);
-    if (std::isfinite(impulse)) self->m_vecTorque.x += impulse;
+    if (std::isfinite(impulse))
+        self->m_vecTorque.x += impulse;
 }
 }
 
@@ -48,7 +58,33 @@ void InstallPhysicsHooks() {
     g_enabled = cfg->GetBool("Enabled", false, "Physics");
     g_strength = std::clamp(cfg->GetFloat("FrontLiftStrength", 0.00001f, "Physics"), 0.0f, 0.001f);
     g_maxTorque = std::clamp(cfg->GetFloat("MaxPitchTorquePerFrame", 0.12f, "Physics"), 0.0f, 1.0f);
-    HOOK(AutomobileProcessSuspension, CAutomobile::ProcessSuspension);
-    logger->Info("Vehicle physics hook installed (enabled=%s)", g_enabled ? "true" : "false");
+
+    // PSDK identifies ProcessSuspension as CAutomobile vtable slot 71.
+    // Hook the actual game implementation from the class vtable, not the
+    // PSDK's virtual-call wrapper (which is only a dispatch helper).
+    void* gameHandle = aml->GetLibHandle("libGTASA.so");
+    const uintptr_t vtableAddress = gameHandle ? aml->GetSym(gameHandle, "_ZTV11CAutomobile") : 0;
+    if (!vtableAddress) {
+        logger->Error("CAutomobile vtable symbol was not found; physics hook skipped.");
+        return;
+    }
+
+    const auto* vtable = reinterpret_cast<const uintptr_t*>(vtableAddress);
+    constexpr unsigned kItaniumVtableHeaderEntries = 2;
+    constexpr unsigned kProcessSuspensionSlot = 71;
+    const uintptr_t target = vtable[kItaniumVtableHeaderEntries + kProcessSuspensionSlot];
+    if (!target) {
+        logger->Error("CAutomobile::ProcessSuspension target is null; hook skipped.");
+        return;
+    }
+
+    if (aml->Hook(reinterpret_cast<void*>(target),
+                  reinterpret_cast<void*>(&HookedProcessSuspension),
+                  reinterpret_cast<void**>(&g_originalProcessSuspension))) {
+        logger->Info("CAutomobile::ProcessSuspension hook installed (enabled=%s)",
+                     g_enabled ? "true" : "false");
+    } else {
+        logger->Error("Failed to hook CAutomobile::ProcessSuspension.");
+    }
 }
 }
