@@ -57,7 +57,7 @@ static void UpgradedVehiclesOnLibraryMapped()
     BootLog(message);
 }
 
-MYMODCFG(net.hesta.upgradedvehicles, Upgraded Vehicles, 0.2.0-alpha, hesta-lang)
+MYMODCFG(net.hesta.upgradedvehicles, Upgraded Vehicles, 0.3.0-alpha, hesta-lang)
 NEEDGAME(com.rockstargames.gtasa)
 
 // Keep the AML dependency-list export required by the repository's ABI validator,
