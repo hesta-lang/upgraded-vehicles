@@ -62,10 +62,10 @@ jobs:
           file "$LIB"
           "$READELF" --file-header "$LIB" | grep -q 'Class:.*ELF32'
           "$READELF" --file-header "$LIB" | grep -q 'Machine:.*ARM'
-          EXPORTS="$("$NM" -D --defined-only "$LIB" | awk '{print $NF}')"
-          printf '%s\\n' "$EXPORTS"
+          "$NM" -D --defined-only "$LIB" | awk '{print $NF}' > exports.txt
+          cat exports.txt
           for symbol in __GetModInfo __INeedASpecificGame __GetDepsList OnModPreLoad OnModLoad OnAllModsLoaded; do
-            printf '%s\\n' "$EXPORTS" | grep -Fxq "$symbol" || {
+            grep -Fxq "$symbol" exports.txt || {
               echo "Required AML dynamic export missing: ${symbol}"
               exit 1
             }
