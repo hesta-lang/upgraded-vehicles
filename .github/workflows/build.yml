@@ -36,10 +36,13 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git AML
           git clone --depth 1 https://github.com/AndroidModLoader/aml-psdk.git aml-psdk
+          test -f src/main.cpp
+          test -f src/vehicle_physics.cpp
           test -f AML/mod/amlmod.h
           test -f AML/mod/logger.cpp
           test -f AML/mod/config.cpp
           test -f aml-psdk/aml-psdk/game_sa/plugin.h
+          grep -q 'ProcessSuspension, _ZTV11CAutomobile, 71' aml-psdk/aml-psdk/game_sa/entity/Automobile.h
 
       - name: Build ARMv7 plugin
         shell: bash
@@ -52,8 +55,18 @@ jobs:
             APP_BUILD_SCRIPT=Android.mk \
             NDK_APPLICATION_MK=Application.mk
 
-          test -f libs/armeabi-v7a/libUpgradedVehicles.so
-          file libs/armeabi-v7a/libUpgradedVehicles.so
+          LIB="libs/armeabi-v7a/libUpgradedVehicles.so"
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          test -f "$LIB"
+          file "$LIB"
+          "$READELF" --file-header "$LIB" | grep -q 'Class:.*ELF32'
+          "$READELF" --file-header "$LIB" | grep -q 'Machine:.*ARM'
+          for symbol in __GetModInfo __INeedASpecificGame OnModPreLoad OnModLoad OnAllModsLoaded; do
+            "$READELF" --dyn-syms "$LIB" | grep -Eq "[[:space:]]${symbol}$" || {
+              echo "Required AML export missing: ${symbol}"
+              exit 1
+            }
+          done
 
       - name: Upload ARMv7 plugin
         uses: actions/upload-artifact@v7
