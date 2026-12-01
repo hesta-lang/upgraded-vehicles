@@ -1,4 +1,4 @@
-name: Build Android64
+name: Build Android32 (ARMv7)
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  build-android64:
+  build-android32:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout project
@@ -30,7 +30,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-29 ndk;27.2.12479018'
+          packages: 'platform-tools platforms;android-21 ndk;27.2.12479018'
 
       - name: Fetch AML headers and PSDK
         run: |
@@ -41,7 +41,7 @@ jobs:
           test -f AML/mod/config.cpp
           test -f aml-psdk/aml-psdk/game_sa/plugin.h
 
-      - name: Build ARM64 plugin
+      - name: Build ARMv7 plugin
         shell: bash
         run: |
           set -euo pipefail
@@ -52,13 +52,13 @@ jobs:
             APP_BUILD_SCRIPT=Android.mk \
             NDK_APPLICATION_MK=Application.mk
 
-          test -f libs/arm64-v8a/libUpgradedVehicles64.so
-          file libs/arm64-v8a/libUpgradedVehicles64.so
+          test -f libs/armeabi-v7a/libUpgradedVehicles.so
+          file libs/armeabi-v7a/libUpgradedVehicles.so
 
-      - name: Upload ARM64 plugin
+      - name: Upload ARMv7 plugin
         uses: actions/upload-artifact@v7
         with:
-          name: upgraded-vehicles-android64-alpha
-          path: libs/arm64-v8a/libUpgradedVehicles64.so
+          name: upgraded-vehicles-android32-alpha
+          path: libs/armeabi-v7a/libUpgradedVehicles.so
           if-no-files-found: error
           retention-days: 14
