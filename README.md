@@ -4,13 +4,17 @@ Experimental vehicle-physics plugin for **GTA San Andreas Android 2.00 (32-bit /
 
 ## Current status
 
-**0.1.0-alpha — experimental prototype**
+**0.2.0-alpha — experimental wheelie controller**
 
-The initial prototype targets selected muscle cars. It applies a bounded pitch-torque impulse only when the player is driving one of those cars and holds the accelerator and service brake together.
+The prototype adds a bounded nose-up pitch response to the player's vehicle when the accelerator and service brake are held together while moving. It uses the game's `CPhysical::ApplyTurnForce` API at a point below the chassis centre of mass, with a proportional correction and angular damping. The controller ramps the target pitch with speed and pedal input, then settles toward level after the input is released.
 
-The plugin is now **enabled by default**. On the first launch after this update, the settings migration sets `[Physics] Enabled = 1`, including installations that still have the old alpha's generated `Enabled = 0` default. After that one-time migration, a user's explicit `Enabled = 0` setting is respected.
+Supported model IDs:
+- GTA SA's broad Muscle-class roster: Blade (536), Broadway (575), Buccaneer (518), Clover (542), Phoenix (603), Remington (534), Sabre (475), Savanna (567), Stallion (439), Tahoma (566), Tampa (549), Tornado (576), and Voodoo (412).
+- Additional muscle-style models retained from the original prototype: Buffalo (402), Hotknife (434), and Hustler (545).
 
-This is an experimental physics implementation, not a full port of Izzy's Lively Vehicle Physics. Torque direction and intensity still require in-game validation on GTA SA Android 2.00 ARMv7.
+The feature is **enabled by default**. The first-launch settings migration enables it on installations whose previous generated alpha config still contains `Enabled = 0`. After that migration, a user's explicit `Enabled = 0` setting is respected.
+
+This is an experimental wheelie controller, not a full port of Izzy's Lively Vehicle Physics. The angular response, threshold speed, and pitch target require in-game validation on GTA SA Android 2.00 ARMv7.
 
 ## AML loading and initialization
 
@@ -45,12 +49,22 @@ Default settings:
 ```ini
 [Physics]
 Enabled = 1
-FrontLiftStrength = 0.00001
-MaxPitchTorquePerFrame = 0.12
+TargetPitchDegrees = 8.0
+PitchCorrection = 0.020
+PitchDamping = 0.25
+MaxAngularStep = 0.012
+PitchLeverArm = 0.45
 
 [Internal]
 SettingsRevision = 1
 ```
+
+- `Enabled`: enables or disables the physics controller.
+- `TargetPitchDegrees`: requested nose-up angle, clamped to 1–12 degrees.
+- `PitchCorrection`: proportional pitch correction strength.
+- `PitchDamping`: damping applied against the current pitch rate.
+- `MaxAngularStep`: per-frame angular correction cap.
+- `PitchLeverArm`: distance below the transformed centre of mass used to generate pitch torque.
 
 To disable the feature after the first launch, set `Enabled = 0` in the live AML configuration file.
 
@@ -58,7 +72,7 @@ To disable the feature after the first launch, set `Enabled = 0` in the live AML
 
 The PSDK declares `CAutomobile::ProcessSuspension` as virtual slot **71**. The implementation validates that the resolved vtable and slot target fall inside the mapped `libGTASA.so` range before asking AML to install the hook. It logs the game-library address, vtable address, resolved function address, and hook result.
 
-Finding slot 71 in the PSDK confirms the class declaration and slot index; it does not prove that the target symbol is exported by every game binary. If the vtable symbol is unavailable or outside the mapped game library, the plugin skips the hook rather than reading an unchecked address.
+The `WHEELIE_INPUT` diagnostic confirms that both pedals and the speed condition were detected. `WHEELIE_APPLIED` confirms that the controller passed a bounded force to the game's physics API; neither message by itself proves that a visible wheelie occurred. That still requires an in-game test.
 
 ## Build target
 
@@ -69,12 +83,12 @@ Finding slot 71 in the PSDK confirms the class declaration and slot index; it do
 - AML mod headers from `RusJJ/AndroidModLoader`
 - GTA SA Plugin SDK from `AndroidModLoader/aml-psdk`
 
-The GitHub Actions artifact is `libUpgradedVehicles.so` under `libs/armeabi-v7a/`.
+The GitHub Actions workflow verifies the plugin is ELF32 / ARM and checks required AML dynamic exports. The artifact is `libUpgradedVehicles.so` under `libs/armeabi-v7a/`.
 
 ## Limitations
 
 - Android ARMv7 / GTA SA 2.00 only.
 - The alpha is not a full port of Izzy's Lively Vehicle Physics.
 - The prototype does not edit global handling data.
-- Ragdoll, vehicle collision, and other unrelated systems are not modified.
-- Runtime behavior and torque tuning still require in-game testing.
+- It only modifies the player-driven supported muscle/muscle-style vehicle.
+- Wheelie appearance, pitch direction, and tuning still require in-game testing.
