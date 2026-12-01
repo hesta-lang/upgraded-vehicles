@@ -416,7 +416,7 @@ namespace
 
         // Decay the burnout impulse smoothly. It can only be initiated after
         // the rear-wheel slip condition above has been satisfied.
-        g_state.wheeliePulse *= std::exp(-timeStep * 1.35f);
+        g_state.wheeliePulse *= std::exp(-timeStep * 0.055f);
         if (g_state.wheeliePulse < 0.015f)
             g_state.wheeliePulse = 0.0f;
 
