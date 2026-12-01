@@ -1,0 +1,40 @@
+name: Build Android64
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Fetch AML headers and PSDK
+        run: |
+          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git AML
+          git clone --depth 1 https://github.com/AndroidModLoader/aml-psdk.git aml-psdk
+      - name: Build ARM64 plugin
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgraded-vehicles-android64-alpha
+          path: libs/arm64-v8a/libUpgradedVehicles64.so
+          if-no-files-found: error
