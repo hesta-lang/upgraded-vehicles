@@ -99,7 +99,7 @@ namespace
         // Union of the 13-vehicle Muscle class list and the broader
         // GTA-series muscle-car category. This intentionally includes
         // muscle-style vehicles such as Buffalo, Hotknife, Hustler,
-        // Picador, Uranus and Yosemite.
+        // Picador, Uranus and Yosemite (19 supported IDs total).
         // IDs: Blade, Broadway, Buccaneer, Clover, Phoenix, Remington,
         // Sabre, Savanna, Stallion, Tahoma, Tampa, Tornado, Voodoo,
         // Buffalo, Hotknife, Hustler, Picador, Uranus and Yosemite.
