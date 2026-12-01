@@ -32,12 +32,24 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-21 ndk;27.2.12479018'
 
-      - name: Fetch AML headers and PSDK
+      - name: Fetch pinned AML and PSDK revisions
         run: |
-          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git AML
-          git clone --depth 1 https://github.com/AndroidModLoader/aml-psdk.git aml-psdk
+          AML_COMMIT=ff1cd71cff9b03660cc252413ac48bc97109c7f5
+          PSDK_COMMIT=6dd5c931d74050802b6f3b5b60aab6922edcb0f7
+
+          git clone --no-checkout https://github.com/RusJJ/AndroidModLoader.git AML
+          git -C AML fetch --depth 1 origin "$AML_COMMIT"
+          git -C AML checkout --detach "$AML_COMMIT"
+
+          git clone --no-checkout https://github.com/AndroidModLoader/aml-psdk.git aml-psdk
+          git -C aml-psdk fetch --depth 1 origin "$PSDK_COMMIT"
+          git -C aml-psdk checkout --detach "$PSDK_COMMIT"
+
+          test "$(git -C AML rev-parse HEAD)" = "$AML_COMMIT"
+          test "$(git -C aml-psdk rev-parse HEAD)" = "$PSDK_COMMIT"
           test -f src/main.cpp
           test -f src/vehicle_physics.cpp
+          test -f src/aml_load_probe.cpp
           test -f AML/mod/amlmod.h
           test -f AML/mod/logger.cpp
           test -f AML/mod/config.cpp
@@ -71,10 +83,44 @@ jobs:
             }
           done
 
+      - name: Build standalone AML loader probe (ARMv7)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          "$ANDROID_NDK_HOME/ndk-build" -j2 \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=Android.probe.mk \
+            NDK_APPLICATION_MK=Application.mk
+
+          PROBE="libs/armeabi-v7a/libAMLLoadProbe.so"
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          test -f "$PROBE"
+          file "$PROBE"
+          "$READELF" --file-header "$PROBE" | grep -q 'Class:.*ELF32'
+          "$READELF" --file-header "$PROBE" | grep -q 'Machine:.*ARM'
+          "$NM" -D --defined-only "$PROBE" | awk '{print $NF}' > probe-exports.txt
+          for symbol in __GetModInfo OnModPreLoad OnModLoad OnAllModsLoaded; do
+            grep -Fxq "$symbol" probe-exports.txt || {
+              echo "Required AML probe export missing: ${symbol}"
+              exit 1
+            }
+          done
+          cat probe-exports.txt
+
       - name: Upload ARMv7 plugin
         uses: actions/upload-artifact@v7
         with:
           name: upgraded-vehicles-android32-alpha
           path: libs/armeabi-v7a/libUpgradedVehicles.so
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload standalone AML loader probe
+        uses: actions/upload-artifact@v7
+        with:
+          name: aml-load-probe-android32-alpha
+          path: libs/armeabi-v7a/libAMLLoadProbe.so
           if-no-files-found: error
           retention-days: 14
