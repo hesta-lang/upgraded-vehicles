@@ -21,6 +21,10 @@ static void AMLLoadProbeOnMapped()
 MYMOD(net.hesta.amlloadprobe, AML Load Probe, 0.1.0-alpha, hesta-lang)
 NEEDGAME(com.rockstargames.gtasa)
 
+// Keep the same mandatory AML dependency-list export as the main plugin.
+BEGIN_DEPLIST()
+END_DEPLIST()
+
 ON_MOD_PRELOAD()
 {
     Log("PROBE_PRELOAD: AML accepted the plugin metadata.");
