@@ -96,17 +96,20 @@ namespace
         if (!car)
             return false;
 
-        // All 13 vehicles in the GTA SA Muscle class, plus the three
-        // muscle-style vehicles retained by this project.
+        // Union of the 13-vehicle Muscle class list and the broader
+        // GTA-series muscle-car category. This intentionally includes
+        // muscle-style vehicles such as Buffalo, Hotknife, Hustler,
+        // Picador, Uranus and Yosemite.
         // IDs: Blade, Broadway, Buccaneer, Clover, Phoenix, Remington,
         // Sabre, Savanna, Stallion, Tahoma, Tampa, Tornado, Voodoo,
-        // Buffalo, Hotknife and Hustler.
+        // Buffalo, Hotknife, Hustler, Picador, Uranus and Yosemite.
         switch (car->m_nModelIndex)
         {
             case 402: case 412: case 434: case 439:
             case 475: case 518: case 534: case 536:
-            case 542: case 545: case 549: case 566:
-            case 567: case 575: case 576: case 603:
+            case 542: case 545: case 549: case 554:
+            case 558: case 566: case 567: case 575:
+            case 576: case 600: case 603:
                 return true;
             default:
                 return false;
