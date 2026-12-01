@@ -192,13 +192,14 @@ namespace
         float pitch,
         float pitchRate,
         float targetPitch,
+        float damping,
         float timeStep,
         float turnMass,
         float leverArm)
     {
         const float angularDelta = std::clamp(
             ((targetPitch - pitch) * g_pitchSpring -
-                pitchRate * g_bodyDamping) * timeStep,
+                pitchRate * damping) * timeStep,
             -g_maxAngularStep * timeStep,
             g_maxAngularStep * timeStep);
 
@@ -225,13 +226,14 @@ namespace
         float roll,
         float rollRate,
         float targetRoll,
+        float damping,
         float timeStep,
         float turnMass,
         float leverArm)
     {
         const float angularDelta = std::clamp(
             ((targetRoll - roll) * (g_pitchSpring * 0.85f) -
-                rollRate * (g_bodyDamping * 0.90f)) * timeStep,
+                rollRate * (damping * 0.90f)) * timeStep,
             -g_maxAngularStep * timeStep,
             g_maxAngularStep * timeStep);
 
@@ -455,21 +457,18 @@ namespace
         const CVector centreOfMassOffset =
             matrix->TransformVector(car->m_vecCentreOfMass);
 
-        const float originalDamping = g_bodyDamping;
-        g_bodyDamping = std::clamp(
-            originalDamping * dampingScale, 0.03f, 0.95f);
+        const float bodyDamping = std::clamp(
+            g_bodyDamping * dampingScale, 0.03f, 0.95f);
 
         ApplyPitchResponse(
             car, forward, up, centreOfMassOffset,
-            pitch, pitchRate, targetPitch,
+            pitch, pitchRate, targetPitch, bodyDamping,
             timeStep, turnMass, leverArm);
 
         ApplyRollResponse(
             car, right, forward, up, centreOfMassOffset,
-            roll, rollRate, targetRoll,
+            roll, rollRate, targetRoll, bodyDamping,
             timeStep, turnMass, leverArm);
-
-        g_bodyDamping = originalDamping;
 
         if (!g_loggedBodyDynamics)
         {
