@@ -4,17 +4,46 @@ Experimental vehicle-physics plugin for **GTA San Andreas Android 2.00 (32-bit /
 
 ## Current status
 
-**0.2.0-alpha — experimental wheelie controller**
+**0.3.0-alpha — handling-driven body dynamics and burnout-triggered wheelie**
 
-The prototype adds a bounded nose-up pitch response to the player's vehicle when the accelerator and service brake are held together while moving. It uses the game's `CPhysical::ApplyTurnForce` API at a point below the chassis centre of mass, with a proportional correction and angular damping. The controller ramps the target pitch with speed and pedal input, then settles toward level after the input is released.
+This release replaces the previous fixed-pedal wheelie controller with a first independent implementation of handling-driven chassis response:
 
-Supported model IDs:
-- GTA SA's broad Muscle-class roster: Blade (536), Broadway (575), Buccaneer (518), Clover (542), Phoenix (603), Remington (534), Sabre (475), Savanna (567), Stallion (439), Tahoma (566), Tampa (549), Tornado (576), and Voodoo (412).
-- Additional muscle-style models retained from the original prototype: Buffalo (402), Hotknife (434), and Hustler (545).
+- Measures longitudinal and lateral vehicle acceleration from consecutive game-physics frames.
+- Filters the measured acceleration to reduce single-frame spikes.
+- Applies damped pitch response during acceleration and braking.
+- Applies damped body roll during cornering.
+- Reads each vehicle's mass, centre of mass, suspension spring/damping values, anti-dive value and engine acceleration to scale the response.
+- Detects a burnout from the two rear-wheel longitudinal-slip values while throttle and brake are held, then triggers a short wheelie response when the brake is released under throttle.
 
-The feature is **enabled by default**. The first-launch settings migration enables it on installations whose previous generated alpha config still contains `Enabled = 0`. After that migration, a user's explicit `Enabled = 0` setting is respected.
+The feature is **enabled by default**. Configuration migration updates the settings schema while preserving the user's existing `Enabled` choice.
 
-This is an experimental wheelie controller, not a full port of Izzy's Lively Vehicle Physics. The angular response, threshold speed, and pitch target require in-game validation on GTA SA Android 2.00 ARMv7.
+This is an independent implementation based on the public behaviour of vehicle-physics mods. It does not contain code or assets from Izzy's mod and is not a full port. The current alpha modifies the vehicle body's angular response through the game's `CPhysical::ApplyTurnForce`; it does **not** yet rewrite the engine drivetrain, tyre-friction model or each wheel's suspension spring. Burnout detection depends on the game's rear-wheel slip values, which must be validated in-game.
+
+## Supported vehicles
+
+The controller is enabled for the full project muscle roster:
+
+- Blade (536)
+- Broadway (575)
+- Buccaneer (518)
+- Clover (542)
+- Phoenix (603)
+- Remington (534)
+- Sabre (475)
+- Savanna (567)
+- Stallion (439)
+- Tahoma (566)
+- Tampa (549)
+- Tornado (576)
+- Voodoo (412)
+
+The original prototype's three additional muscle-style vehicles remain supported:
+
+- Buffalo (402)
+- Hotknife (434)
+- Hustler (545)
+
+The controller only affects the **player-driven** vehicle. It does not edit global handling data or apply the effects to traffic vehicles.
 
 ## AML loading and initialization
 
@@ -49,30 +78,42 @@ Default settings:
 ```ini
 [Physics]
 Enabled = 1
-TargetPitchDegrees = 8.0
-PitchCorrection = 0.020
-PitchDamping = 0.25
-MaxAngularStep = 0.012
-PitchLeverArm = 0.45
+PitchSpring = 0.026
+BodyDamping = 0.22
+MaxAngularStep = 0.010
+PitchAccelerationGain = 12.0
+RollAccelerationGain = 8.0
+WheelieBoostDegrees = 11.0
+BurnoutSlipThreshold = 0.15
 
 [Internal]
-SettingsRevision = 1
+SettingsRevision = 2
 ```
 
 - `Enabled`: enables or disables the physics controller.
-- `TargetPitchDegrees`: requested nose-up angle, clamped to 1–12 degrees.
-- `PitchCorrection`: proportional pitch correction strength.
-- `PitchDamping`: damping applied against the current pitch rate.
-- `MaxAngularStep`: per-frame angular correction cap.
-- `PitchLeverArm`: distance below the transformed centre of mass used to generate pitch torque.
+- `PitchSpring`: pitch correction response.
+- `BodyDamping`: angular damping for pitch and roll.
+- `MaxAngularStep`: maximum correction applied per physics step.
+- `PitchAccelerationGain`: response to measured longitudinal acceleration/deceleration.
+- `RollAccelerationGain`: response to measured lateral acceleration.
+- `WheelieBoostDegrees`: extra target pitch after a detected rear-wheel burnout.
+- `BurnoutSlipThreshold`: minimum absolute rear-wheel longitudinal slip required to arm the burnout launch.
 
-To disable the feature after the first launch, set `Enabled = 0` in the live AML configuration file.
+To disable the feature, set `Enabled = 0` in the live AML configuration file. Existing user choice is preserved during the settings migration.
 
 ## Hook validation and diagnostics
 
-The PSDK declares `CAutomobile::ProcessSuspension` as virtual slot **71**. The implementation validates that the resolved vtable and slot target fall inside the mapped `libGTASA.so` range before asking AML to install the hook. It logs the game-library address, vtable address, resolved function address, and hook result.
+The PSDK declares `CAutomobile::ProcessSuspension` as virtual slot **71**. The implementation validates that the resolved vtable and slot target fall inside the mapped `libGTASA.so` range before asking AML to install the hook.
 
-The `WHEELIE_INPUT` diagnostic confirms that both pedals and the speed condition were detected. `WHEELIE_APPLIED` confirms that the controller passed a bounded force to the game's physics API; neither message by itself proves that a visible wheelie occurred. That still requires an in-game test.
+Runtime diagnostics:
+
+- `BODY_DYNAMICS`: confirms the body-response calculation is running and reports filtered acceleration and targets.
+- `BURNOUT_PROBE`: reports rear tyre slip while the throttle and brake are held in the low-speed burnout range.
+- `BURNOUT_ARMED`: the rear-wheel slip crossed the configured threshold.
+- `WHEELIE_RELEASE`: brake release under throttle triggered the wheelie pulse.
+- `WHEELIE_APPLIED`: the pulse produced a non-zero target pitch and was sent through the game's physics API.
+
+These messages prove that the corresponding calculations ran; they do not prove that the vehicle visibly behaves like Izzy's current mod. That still requires in-game testing.
 
 ## Build target
 
@@ -85,10 +126,11 @@ The `WHEELIE_INPUT` diagnostic confirms that both pedals and the speed condition
 
 The GitHub Actions workflow verifies the plugin is ELF32 / ARM and checks required AML dynamic exports. The artifact is `libUpgradedVehicles.so` under `libs/armeabi-v7a/`.
 
-## Limitations
+## Current limitations
 
 - Android ARMv7 / GTA SA 2.00 only.
-- The alpha is not a full port of Izzy's Lively Vehicle Physics.
-- The prototype does not edit global handling data.
-- It only modifies the player-driven supported muscle/muscle-style vehicle.
-- Wheelie appearance, pitch direction, and tuning still require in-game testing.
+- This is an independent alpha, not a port of Izzy's source code.
+- It adds body pitch/roll response and burnout-triggered wheelie force; it does not yet replace the tyre-friction or drivetrain simulation.
+- Suspension parameters currently scale chassis response; individual wheel spring travel is not rewritten.
+- Only the player-driven supported muscle/muscle-style vehicle is affected.
+- Wheel-slip thresholds, force direction and visible wheelie behaviour require in-game validation.
