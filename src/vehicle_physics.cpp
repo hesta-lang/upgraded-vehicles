@@ -125,7 +125,7 @@ namespace
             g_originalProcessSuspension(self);
 
         if (!g_enabled || !self || !IsSupportedMuscleCar(self))
-            return false;
+            return;
 
         CVehicle* playerVehicle = FindPlayerVehicle(0, false);
         if (!playerVehicle || self != playerVehicle)
@@ -183,7 +183,7 @@ namespace UpgradedVehicles
         {
             if (logger)
                 logger->Error("AML interface or configuration object is null; hook skipped.");
-            return;
+            return false;
         }
 
         LoadConfiguration();
@@ -192,7 +192,7 @@ namespace UpgradedVehicles
         {
             if (logger)
                 logger->Info("Physics is disabled in the user's config; hook was not installed.");
-            return;
+            return false;
         }
 
         const uintptr_t gameBase = aml->GetLib("libGTASA.so");
@@ -205,7 +205,7 @@ namespace UpgradedVehicles
                     "Cannot validate game library range (base=%p, size=%lu); hook skipped.",
                     reinterpret_cast<void*>(gameBase),
                     static_cast<unsigned long>(gameLength));
-            return;
+            return false;
         }
 
         void* gameHandle = aml->GetLibHandle("libGTASA.so");
@@ -238,7 +238,7 @@ namespace UpgradedVehicles
             if (logger)
                 logger->Error(
                     "CAutomobile vtable symbol is missing or outside libGTASA.so; hook skipped.");
-            return;
+            return false;
         }
 
         const auto* vtable = reinterpret_cast<const uintptr_t*>(vtableAddress);
@@ -253,7 +253,7 @@ namespace UpgradedVehicles
             if (logger)
                 logger->Error(
                     "CAutomobile::ProcessSuspension slot 71 points outside libGTASA.so; hook skipped.");
-            return;
+            return false;
         }
 
         if (logger)
