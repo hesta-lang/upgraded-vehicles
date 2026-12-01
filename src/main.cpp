@@ -23,7 +23,7 @@ namespace
         {
             if (FILE* file = std::fopen(path, "a"))
             {
-                std::fprintf(file, "%s\\n", message);
+                std::fprintf(file, "%s\n", message);
                 std::fflush(file);
                 std::fclose(file);
                 return;
