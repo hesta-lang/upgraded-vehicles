@@ -17,7 +17,7 @@ namespace
         "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/upgraded_vehicles_aml.log"
     };
 
-    // Deliberately independent of AML's logger: the ELF constructor runs before AML globals exist.
+    // Early constructor logging is kept separate from AML's initialized logger.
     void BootLog(const char* message)
     {
         for (const char* path : kBootLogPaths)
@@ -49,8 +49,6 @@ namespace
     }
 }
 
-// Same early-load checkpoint used by the working 32-bit SA Companion AML plugin.
-// Do not access AML globals or logger before AML has initialized them.
 __attribute__((constructor))
 static void UpgradedVehiclesOnLibraryMapped()
 {
@@ -60,19 +58,18 @@ static void UpgradedVehiclesOnLibraryMapped()
     BootLog(message);
 }
 
+// Match the metadata and callback registration pattern of the tested
+// Proper Shaders Mobile plugin. In particular, do not impose an AML version
+// dependency: the target installation's exact AML package version may differ.
 MYMODCFG(net.hesta.upgradedvehicles, Upgraded Vehicles, 0.1.0-alpha, hesta-lang)
 NEEDGAME(com.rockstargames.gtasa)
-
-BEGIN_DEPLIST()
-    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.3.0)
-END_DEPLIST()
 
 ON_MOD_PRELOAD()
 {
     if (logger)
         logger->SetTag(kLogTag);
 
-    LogInfo("ON_MOD_PRELOAD: AML accepted the plugin metadata.");
+    LogInfo("ON_MOD_PRELOAD: Proper Shaders Mobile-style AML preload callback reached.");
 }
 
 ON_MOD_LOAD()
@@ -80,7 +77,7 @@ ON_MOD_LOAD()
     if (logger)
         logger->SetTag(kLogTag);
 
-    LogInfo("ON_MOD_LOAD: AML invoked the plugin entry point.");
+    LogInfo("ON_MOD_LOAD: Proper Shaders Mobile-style AML load callback reached.");
 
     if (!aml)
     {
