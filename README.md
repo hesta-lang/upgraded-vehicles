@@ -37,11 +37,16 @@ The controller is enabled for the full project muscle roster:
 - Tornado (576)
 - Voodoo (412)
 
-The original prototype's three additional muscle-style vehicles remain supported:
+The broader muscle-car category adds six more muscle-style vehicles:
 
 - Buffalo (402)
 - Hotknife (434)
 - Hustler (545)
+- Yosemite (554)
+- Uranus (558)
+- Picador (600)
+
+The runtime whitelist is the union of both lists, for **19 supported model IDs**.
 
 The controller only affects the **player-driven** vehicle. It does not edit global handling data or apply the effects to traffic vehicles.
 
