@@ -31,6 +31,23 @@ namespace
     void PhysicsLogInfo(const char* message)
     {
         __android_log_write(ANDROID_LOG_INFO, "Upgraded Vehicles", message);
+
+        // Keep runtime diagnostics in the same file as the AML boot trace.
+        constexpr const char* paths[] = {
+            "/storage/emulated/0/Android_unprotected/data/com.rockstargames.gtasa/files/upgraded_vehicles_aml.log",
+            "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/upgraded_vehicles_aml.log"
+        };
+        for (const char* path : paths)
+        {
+            if (FILE* file = std::fopen(path, "a"))
+            {
+                std::fprintf(file, "%s\\n", message);
+                std::fflush(file);
+                std::fclose(file);
+                break;
+            }
+        }
+
         if (logger)
             logger->Info("%s", message);
     }
