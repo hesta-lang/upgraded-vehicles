@@ -101,7 +101,7 @@ jobs:
           "$READELF" --file-header "$PROBE" | grep -q 'Class:.*ELF32'
           "$READELF" --file-header "$PROBE" | grep -q 'Machine:.*ARM'
           "$NM" -D --defined-only "$PROBE" | awk '{print $NF}' > probe-exports.txt
-          for symbol in __GetModInfo OnModPreLoad OnModLoad OnAllModsLoaded; do
+          for symbol in __GetModInfo __INeedASpecificGame OnModPreLoad OnModLoad OnAllModsLoaded; do
             grep -Fxq "$symbol" probe-exports.txt || {
               echo "Required AML probe export missing: ${symbol}"
               exit 1
