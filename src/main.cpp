@@ -43,7 +43,7 @@ MYMODCFG(net.hesta.upgradedvehicles, Upgraded Vehicles, 0.1.0-alpha, hesta-lang)
 NEEDGAME(com.rockstargames.gtasa)
 
 BEGIN_DEPLIST()
-    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.4.0)
+    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.3.0)
 END_DEPLIST()
 
 ON_MOD_PRELOAD()
