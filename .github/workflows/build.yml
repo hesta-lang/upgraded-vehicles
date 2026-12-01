@@ -99,9 +99,10 @@ jobs:
       - name: Build standalone AML loader probe (ARMv7)
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           PROJECT_DIR="$GITHUB_WORKSPACE"
           ARTIFACT_DIR="$PROJECT_DIR/artifacts"
+          mkdir -p "$ARTIFACT_DIR"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           test -f "$PROJECT_DIR/Android.probe.mk"
           test -f "$PROJECT_DIR/src/aml_load_probe.cpp"
@@ -113,18 +114,25 @@ jobs:
           PROBE="$PROJECT_DIR/libs/armeabi-v7a/libAMLLoadProbe.so"
           READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          test -f "$PROBE"
+          test -s "$PROBE"
           file "$PROBE"
-          "$READELF" --file-header "$PROBE" | grep -q 'Class:.*ELF32'
-          "$READELF" --file-header "$PROBE" | grep -q 'Machine:.*ARM'
-          "$NM" -D --defined-only "$PROBE" | awk '{print $NF}' > probe-exports.txt
-          for symbol in __GetModInfo __INeedASpecificGame OnModPreLoad OnModLoad OnAllModsLoaded; do
-            grep -Fxq "$symbol" probe-exports.txt || {
-              echo "Required AML probe export missing: ${symbol}"
-              exit 1
-            }
-          done
+
+          HEADER="$("$READELF" --file-header "$PROBE")"
+          printf '%s\\n' "$HEADER"
+          [[ "$HEADER" == *"ELF32"* ]]
+          [[ "$HEADER" == *"ARM"* ]]
+
+          "$NM" -D --defined-only "$PROBE" > probe-nm.txt
+          awk '{print $NF}' probe-nm.txt > probe-exports.txt
+          cat probe-nm.txt
           cat probe-exports.txt
+          for symbol in __GetModInfo __INeedASpecificGame __GetDepsList OnModPreLoad OnModLoad OnAllModsLoaded; do
+            if ! grep -Fx "$symbol" probe-exports.txt >/dev/null; then
+              echo "::error::Required AML probe export missing: $symbol"
+              exit 1
+            fi
+          done
+
           cp "$PROBE" "$ARTIFACT_DIR/libAMLLoadProbe.so"
           test -s "$ARTIFACT_DIR/libAMLLoadProbe.so"
 
