@@ -100,8 +100,11 @@ ON_MOD_LOAD()
         return;
     }
 
-    UpgradedVehicles::InstallPhysicsHooks();
-    LogInfo("PHYSICS_INIT: initialization callback finished.");
+    const bool hooksInstalled = UpgradedVehicles::InstallPhysicsHooks();
+    if (hooksInstalled)
+        LogInfo("PHYSICS_INIT: hook installation succeeded; waiting for in-game callback diagnostics.");
+    else
+        LogError("PHYSICS_INIT_FAILED: plugin loaded, but vehicle physics hook was not installed.");
 }
 
 ON_ALL_MODS_LOAD()
