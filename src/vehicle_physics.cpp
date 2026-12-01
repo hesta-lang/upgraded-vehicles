@@ -19,14 +19,26 @@
 namespace
 {
     bool g_enabled = true;
-    float g_strength = 0.00001f;
-    float g_maxTorque = 0.12f;
+
+    // The controller asks the chassis for a small, bounded nose-up angle.
+    // ApplyTurnForce converts the rear-ground force into angular velocity
+    // using the game's own turn-mass calculation.
+    float g_targetPitchDegrees = 8.0f;
+    float g_pitchCorrection = 0.020f;
+    float g_pitchDamping = 0.25f;
+    float g_maxAngularStep = 0.012f;
+    float g_pitchLeverArm = 0.45f;
 
     using ProcessSuspensionFn = void(*)(CAutomobile*);
     ProcessSuspensionFn g_originalProcessSuspension = nullptr;
+
+    CAutomobile* g_controlledVehicle = nullptr;
     bool g_loggedFirstHookCall = false;
     bool g_loggedPlayerVehicle = false;
     bool g_loggedWheelieInput = false;
+    bool g_loggedWheelieApplied = false;
+
+    constexpr float kRadiansPerDegree = 0.01745329251994329577f;
 
     void PhysicsLogInfo(const char* message)
     {
@@ -41,7 +53,7 @@ namespace
         {
             if (FILE* file = std::fopen(path, "a"))
             {
-                std::fprintf(file, "%s\\n", message);
+                std::fprintf(file, "%s\n", message);
                 std::fflush(file);
                 std::fclose(file);
                 break;
@@ -64,14 +76,17 @@ namespace
         if (!car)
             return false;
 
-        // Model IDs: Buffalo, Voodoo, Hotknife, Stallion, Sabre,
-        // Buccaneer, Remington, Blade, Clover, Hustler, Tampa,
-        // Broadway, Tornado and Phoenix.
+        // All 13 vehicles in the broad GTA SA Muscle class, plus the three
+        // muscle-style models already supported by the original prototype.
+        // Model IDs: Blade, Broadway, Buccaneer, Clover, Phoenix, Remington,
+        // Sabre, Savanna, Stallion, Tahoma, Tampa, Tornado, Voodoo,
+        // Buffalo, Hotknife and Hustler.
         switch (car->m_nModelIndex)
         {
-            case 402: case 412: case 434: case 439: case 475:
-            case 518: case 534: case 536: case 542: case 545:
-            case 549: case 575: case 576: case 603:
+            case 402: case 412: case 434: case 439:
+            case 475: case 518: case 534: case 536:
+            case 542: case 545: case 549: case 566:
+            case 567: case 575: case 576: case 603:
                 return true;
             default:
                 return false;
@@ -109,20 +124,32 @@ namespace
         }
 
         g_enabled = cfg->GetBool("Enabled", true, "Physics");
-        g_strength = std::clamp(
-            cfg->GetFloat("FrontLiftStrength", 0.00001f, "Physics"),
-            0.0f, 0.001f);
-        g_maxTorque = std::clamp(
-            cfg->GetFloat("MaxPitchTorquePerFrame", 0.12f, "Physics"),
-            0.0f, 1.0f);
+        g_targetPitchDegrees = std::clamp(
+            cfg->GetFloat("TargetPitchDegrees", 8.0f, "Physics"),
+            1.0f, 12.0f);
+        g_pitchCorrection = std::clamp(
+            cfg->GetFloat("PitchCorrection", 0.020f, "Physics"),
+            0.001f, 0.08f);
+        g_pitchDamping = std::clamp(
+            cfg->GetFloat("PitchDamping", 0.25f, "Physics"),
+            0.01f, 0.90f);
+        g_maxAngularStep = std::clamp(
+            cfg->GetFloat("MaxAngularStep", 0.012f, "Physics"),
+            0.001f, 0.04f);
+        g_pitchLeverArm = std::clamp(
+            cfg->GetFloat("PitchLeverArm", 0.45f, "Physics"),
+            0.20f, 0.90f);
 
         if (logger)
         {
             logger->Info(
-                "Configuration: Enabled=%s, FrontLiftStrength=%.8f, MaxPitchTorquePerFrame=%.4f",
+                "Configuration: Enabled=%s, TargetPitch=%.2f deg, Kp=%.4f, Kd=%.3f, MaxAngularStep=%.4f, LeverArm=%.2f",
                 g_enabled ? "true" : "false",
-                g_strength,
-                g_maxTorque);
+                g_targetPitchDegrees,
+                g_pitchCorrection,
+                g_pitchDamping,
+                g_maxAngularStep,
+                g_pitchLeverArm);
         }
     }
 
@@ -141,11 +168,15 @@ namespace
         if (g_originalProcessSuspension)
             g_originalProcessSuspension(self);
 
-        if (!g_enabled || !self || !IsSupportedMuscleCar(self))
+        if (!g_enabled || !self)
             return;
 
         CVehicle* playerVehicle = FindPlayerVehicle(0, false);
-        if (!playerVehicle || self != playerVehicle)
+        if (g_controlledVehicle && g_controlledVehicle != playerVehicle)
+            g_controlledVehicle = nullptr;
+
+        if (!playerVehicle || self != playerVehicle ||
+            !IsSupportedMuscleCar(self))
             return;
 
         if (!g_loggedPlayerVehicle)
@@ -166,29 +197,104 @@ namespace
             static_cast<float>(pad->GetAccelerate()) / 255.0f, 0.0f, 1.0f);
         const float brake = std::clamp(
             static_cast<float>(pad->GetBrake()) / 255.0f, 0.0f, 1.0f);
+        const float speedKmh = self->GetSpeedKmh();
 
-        if (throttle < 0.05f || brake < 0.05f)
-            return;
+        // Do not lift a stationary car. The requested angle ramps in with
+        // road speed and with both pedals, avoiding a binary force spike.
+        const float speedFactor = std::clamp(speedKmh / 25.0f, 0.0f, 1.0f);
+        const float inputLevel = throttle * brake * speedFactor;
+        const bool wheelieRequested =
+            throttle >= 0.05f && brake >= 0.05f && inputLevel >= 0.05f;
 
-        if (!g_loggedWheelieInput)
+        if (wheelieRequested)
         {
-            g_loggedWheelieInput = true;
-            char message[144];
-            std::snprintf(message, sizeof(message),
-                "HOOK_RUNTIME: simultaneous throttle/brake detected; throttle=%.2f brake=%.2f.",
-                throttle, brake);
-            PhysicsLogInfo(message);
+            g_controlledVehicle = self;
+
+            if (!g_loggedWheelieInput)
+            {
+                g_loggedWheelieInput = true;
+                char message[160];
+                std::snprintf(message, sizeof(message),
+                    "WHEELIE_INPUT: throttle=%.2f brake=%.2f speed=%.1f km/h input=%.2f.",
+                    throttle, brake, speedKmh, inputLevel);
+                PhysicsLogInfo(message);
+            }
+        }
+        else if (g_controlledVehicle != self)
+        {
+            return;
         }
 
-        const float dt = std::clamp(CTimer::ms_fTimeStep, 0.0f, 3.0f);
-        const float turnMass = std::max(self->m_fTurnMass, 1.0f);
-        const float impulse = std::clamp(
-            turnMass * g_strength * throttle * brake * dt,
-            0.0f,
-            g_maxTorque);
+        CMatrix* matrix = self->GetMatrix();
+        if (!matrix)
+        {
+            g_controlledVehicle = nullptr;
+            return;
+        }
 
-        if (std::isfinite(impulse))
-            self->m_vecTorque.x += impulse;
+        CVector forward = self->GetTopDirection();
+        CVector up = self->GetAtDirection();
+        CVector right = self->GetRightDirection();
+        forward.Normalise();
+        up.Normalise();
+        right.Normalise();
+
+        // Positive pitch is nose-up. Project the car's angular velocity onto
+        // its local right axis so the effect still works at any heading.
+        const float pitch = std::asin(std::clamp(forward.z, -1.0f, 1.0f));
+        const float pitchRate = self->m_vecTurnSpeed.Dot(right);
+
+        const float targetPitch = wheelieRequested
+            ? g_targetPitchDegrees * kRadiansPerDegree * inputLevel
+            : 0.0f;
+
+        // Stop managing the vehicle once the added motion has naturally
+        // settled. This avoids changing normal pitch behavior indefinitely.
+        if (!wheelieRequested &&
+            std::fabs(pitch) < 0.012f &&
+            std::fabs(pitchRate) < 0.003f)
+        {
+            g_controlledVehicle = nullptr;
+            return;
+        }
+
+        const float timeStep = std::clamp(CTimer::ms_fTimeStep, 0.0f, 2.0f);
+        if (timeStep <= 0.0f)
+            return;
+
+        const float angularDelta = std::clamp(
+            ((targetPitch - pitch) * g_pitchCorrection -
+                pitchRate * g_pitchDamping) * timeStep,
+            -g_maxAngularStep * timeStep,
+            g_maxAngularStep * timeStep);
+
+        if (!std::isfinite(angularDelta) || std::fabs(angularDelta) < 0.000001f)
+            return;
+
+        const float turnMass = std::max(self->m_fTurnMass, 1.0f);
+        const float forceMagnitude =
+            angularDelta * turnMass / g_pitchLeverArm;
+
+        // ApplyTurnForce expects a world-space force and a point relative to
+        // the vehicle origin. Offset it below the current centre of mass:
+        // a forward force at the rear-ground level creates nose-up rotation.
+        CVector centreOfMassOffset =
+            matrix->TransformVector(self->m_vecCentreOfMass);
+        CVector force = forward * forceMagnitude;
+        CVector point = centreOfMassOffset - up * g_pitchLeverArm;
+
+        if (std::isfinite(forceMagnitude))
+            self->ApplyTurnForce(force, point);
+
+        if (wheelieRequested && !g_loggedWheelieApplied)
+        {
+            g_loggedWheelieApplied = true;
+            char message[192];
+            std::snprintf(message, sizeof(message),
+                "WHEELIE_APPLIED: model_id=%d target=%.3f rad pitch=%.3f rad speed=%.1f km/h delta_omega=%.5f.",
+                self->m_nModelIndex, targetPitch, pitch, speedKmh, angularDelta);
+            PhysicsLogInfo(message);
+        }
     }
 }
 
