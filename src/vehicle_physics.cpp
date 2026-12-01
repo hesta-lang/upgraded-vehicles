@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <android/log.h>
 
 #include <mod/amlmod.h>
 #include <mod/logger.h>
@@ -22,6 +24,16 @@ namespace
 
     using ProcessSuspensionFn = void(*)(CAutomobile*);
     ProcessSuspensionFn g_originalProcessSuspension = nullptr;
+    bool g_loggedFirstHookCall = false;
+    bool g_loggedPlayerVehicle = false;
+    bool g_loggedWheelieInput = false;
+
+    void PhysicsLogInfo(const char* message)
+    {
+        __android_log_write(ANDROID_LOG_INFO, "Upgraded Vehicles", message);
+        if (logger)
+            logger->Info("%s", message);
+    }
 
     constexpr int kSettingsRevision = 1;
     constexpr uintptr_t kVtableHeaderEntries = 2;
@@ -99,15 +111,35 @@ namespace
 
     void HookedProcessSuspension(CAutomobile* self)
     {
+        if (!g_loggedFirstHookCall)
+        {
+            g_loggedFirstHookCall = true;
+            char message[160];
+            std::snprintf(message, sizeof(message),
+                "HOOK_RUNTIME: ProcessSuspension entered; automobile=%p model_id=%d.",
+                static_cast<void*>(self), self ? self->m_nModelIndex : -1);
+            PhysicsLogInfo(message);
+        }
+
         if (g_originalProcessSuspension)
             g_originalProcessSuspension(self);
 
         if (!g_enabled || !self || !IsSupportedMuscleCar(self))
-            return;
+            return false;
 
         CVehicle* playerVehicle = FindPlayerVehicle(0, false);
         if (!playerVehicle || self != playerVehicle)
             return;
+
+        if (!g_loggedPlayerVehicle)
+        {
+            g_loggedPlayerVehicle = true;
+            char message[128];
+            std::snprintf(message, sizeof(message),
+                "HOOK_RUNTIME: player is driving supported muscle car model_id=%d.",
+                self->m_nModelIndex);
+            PhysicsLogInfo(message);
+        }
 
         CPad* pad = CPad::GetPad(0);
         if (!pad)
@@ -120,6 +152,16 @@ namespace
 
         if (throttle < 0.05f || brake < 0.05f)
             return;
+
+        if (!g_loggedWheelieInput)
+        {
+            g_loggedWheelieInput = true;
+            char message[144];
+            std::snprintf(message, sizeof(message),
+                "HOOK_RUNTIME: simultaneous throttle/brake detected; throttle=%.2f brake=%.2f.",
+                throttle, brake);
+            PhysicsLogInfo(message);
+        }
 
         const float dt = std::clamp(CTimer::ms_fTimeStep, 0.0f, 3.0f);
         const float turnMass = std::max(self->m_fTurnMass, 1.0f);
@@ -135,7 +177,7 @@ namespace
 
 namespace UpgradedVehicles
 {
-    void InstallPhysicsHooks()
+    bool InstallPhysicsHooks()
     {
         if (!aml || !cfg)
         {
@@ -226,15 +268,15 @@ namespace UpgradedVehicles
 
         if (hookInstalled && g_originalProcessSuspension)
         {
-            if (logger)
-                logger->Info(
-                    "CAutomobile::ProcessSuspension hook installed; physics enabled=true.");
+            PhysicsLogInfo("HOOK_INSTALL: CAutomobile::ProcessSuspension installed successfully.");
+            return true;
         }
-        else
-        {
-            if (logger)
-                logger->Error(
-                    "AML hook failed or did not return the original function; physics remains inactive.");
-        }
+
+        if (logger)
+            logger->Error(
+                "HOOK_INSTALL_FAILED: AML hook failed or did not return the original function; physics remains inactive.");
+        __android_log_write(ANDROID_LOG_ERROR, "Upgraded Vehicles",
+            "HOOK_INSTALL_FAILED: AML hook failed or did not return the original function; physics remains inactive.");
+        return false;
     }
 }
