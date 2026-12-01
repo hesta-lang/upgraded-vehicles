@@ -4,5 +4,7 @@ class CAutomobile;
 
 namespace UpgradedVehicles
 {
-    void InstallPhysicsHooks();
+    // Returns true only when the AML hook is installed and the original
+    // ProcessSuspension function pointer has been captured.
+    bool InstallPhysicsHooks();
 }
